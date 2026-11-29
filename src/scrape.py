@@ -1,19 +1,36 @@
-"""Scrape post listings and post content from claude.com/blog."""
+"""Scrape the article list and full article content from claude.com.
+
+The blog moved from claude.com/blog (Webflow) to claude.com/resources/articles
+(Next.js) in October 2026. The article list now comes from the official RSS
+feed, which only carries title/link/date; full text is scraped per article.
+The parser still understands the old Webflow markup for the test fixtures.
+"""
 
 import logging
 import re
 import time
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from urllib.parse import urljoin
 
 import requests
 from bs4 import BeautifulSoup
 
-BASE_URL = "https://claude.com/blog"
-PAGINATION_PARAM = "d7430fcd_page"
+SITE_URL = "https://claude.com"
+BASE_URL = f"{SITE_URL}/resources/articles"
+ARTICLES_FEED_URL = f"{BASE_URL}/rss.xml"
+SITEMAP_URL = f"{SITE_URL}/sitemap.xml"
 REQUEST_DELAY = 1.0
 USER_AGENT = "claude-blog-rss/1.0 (+https://github.com/tim-hilde/anthropic-rss)"
 
+_ARTICLE_PATH = re.compile(r"/(?:resources/articles|blog)/([^/?#]+)/?$")
+
 logger = logging.getLogger(__name__)
+
+
+class ScrapeError(RuntimeError):
+    """Raised when the site no longer looks the way the scraper expects."""
 
 
 def _session() -> requests.Session:
@@ -38,60 +55,143 @@ def get_session() -> requests.Session:
     return _shared_session
 
 
-def list_slugs(page: int = 1) -> list[tuple[str, str]]:
-    """Return [(slug, title), ...] from the listing page, deduped."""
-    url = BASE_URL if page == 1 else f"{BASE_URL}?{PAGINATION_PARAM}={page}"
-    resp = get_session().get(url, timeout=30)
-    resp.raise_for_status()
-    soup = BeautifulSoup(resp.text, "lxml")
-
-    seen: set[str] = set()
-    results: list[tuple[str, str]] = []
-
-    for card in soup.find_all(
-        "div", attrs={"role": "listitem", "class": re.compile(r"\bblog_cms_item\b")}
-    ):
-        link = card.find(
-            "a", attrs={"data-cta": "Blog page", "href": re.compile(r"^/blog/[^/]+$")}
-        )
-        if link is None:
-            continue
-        slug = link["href"].lstrip("/blog/")
-        slug = link["href"][len("/blog/") :]
-        title = (link.get("data-cta-copy") or "").strip()
-        if slug and slug not in seen:
-            seen.add(slug)
-            results.append((slug, title))
-
-    return results
-
-
-def fetch_post(slug: str) -> dict | None:
-    """Fetch and parse a single post. Returns None on failure."""
-    url = f"{BASE_URL}/{slug}"
-    try:
-        resp = get_session().get(url, timeout=30)
-        resp.raise_for_status()
-    except requests.RequestException as exc:
-        logger.error("Failed to fetch %s: %s", url, exc)
+def slug_from_url(url: str) -> str | None:
+    m = _ARTICLE_PATH.search(url.strip())
+    if not m or m.group(1) == "rss.xml":
         return None
+    return m.group(1)
 
-    soup = BeautifulSoup(resp.text, "lxml")
+
+# ── listing ───────────────────────────────────────────────────────────────────
+
+def parse_articles_feed(xml_text: str) -> list[dict]:
+    """Parse the official feed into [{slug, title, pub_date}, ...], deduped."""
+    root = ET.fromstring(xml_text)
+    seen: set[str] = set()
+    entries: list[dict] = []
+    for item in root.iter("item"):
+        slug = slug_from_url(item.findtext("link") or item.findtext("guid") or "")
+        if not slug or slug in seen:
+            continue
+        seen.add(slug)
+        pub_date = ""
+        if raw := (item.findtext("pubDate") or "").strip():
+            try:
+                pub_date = parsedate_to_datetime(raw).astimezone(timezone.utc).isoformat()
+            except (TypeError, ValueError):
+                logger.warning("Could not parse feed date %r for %s", raw, slug)
+        entries.append(
+            {"slug": slug, "title": (item.findtext("title") or "").strip(), "pub_date": pub_date}
+        )
+    return entries
+
+
+def list_articles() -> list[dict]:
+    """Return the current article list from the official RSS feed."""
+    resp = get_session().get(ARTICLES_FEED_URL, timeout=30)
+    resp.raise_for_status()
+    entries = parse_articles_feed(resp.text)
+    if not entries:
+        raise ScrapeError(f"No articles found in {ARTICLES_FEED_URL}")
+    return entries
+
+
+def parse_sitemap(xml_text: str) -> list[str]:
+    """Return all article slugs listed in a sitemap."""
+    root = ET.fromstring(xml_text)
+    slugs: dict[str, None] = {}
+    for loc in root.iter():
+        if loc.tag.endswith("loc") and loc.text and "/resources/articles/" in loc.text:
+            if slug := slug_from_url(loc.text):
+                slugs.setdefault(slug)
+    return list(slugs)
+
+
+def list_all_articles() -> list[dict]:
+    """Backfill listing: every article in the sitemap, enriched with feed data."""
+    resp = get_session().get(SITEMAP_URL, timeout=30)
+    resp.raise_for_status()
+    by_slug = {e["slug"]: e for e in list_articles()}
+    for slug in parse_sitemap(resp.text):
+        by_slug.setdefault(slug, {"slug": slug, "title": "", "pub_date": ""})
+    return list(by_slug.values())
+
+
+# ── article page ──────────────────────────────────────────────────────────────
+
+# Each pattern covers the new Next.js markup (hashed CSS-module classes) and
+# the old Webflow markup.
+_DETAIL_ITEM = re.compile(r"\bhero_blog_post_details_item\b|^DetailSidebar-module.*__item$")
+_DETAIL_LABEL = re.compile(r"\bu-foreground-tertiary\b|^DetailSidebar-module.*__label$")
+_DETAIL_VALUE = re.compile(r"\bu-text-style-body-3\b|^DetailSidebar-module.*__value$")
+_BODY_WRAP = re.compile(r"^ArticleLayout-module.*__wrap$")
+
+
+def _detail_values(soup: BeautifulSoup, label: str) -> list[str]:
+    for item in soup.find_all("li", class_=_DETAIL_ITEM):
+        label_el = item.find(class_=_DETAIL_LABEL)
+        if not label_el or label_el.get_text(strip=True) != label:
+            continue
+        texts: list[str] = []
+        for value_el in item.find_all(class_=_DETAIL_VALUE):
+            links = value_el.find_all("a")
+            parts = [a.get_text(strip=True) for a in links] if links else [value_el.get_text(strip=True)]
+            texts.extend(t for t in parts if t)
+        return texts
+    return []
+
+
+def _extract_detail(soup: BeautifulSoup, label: str) -> str:
+    """First value of a sidebar detail item (e.g. 'Date')."""
+    values = _detail_values(soup, label)
+    return values[0] if values else ""
+
+
+def _extract_detail_list(soup: BeautifulSoup, label: str) -> list[str]:
+    """All values of a sidebar detail item (e.g. multiple categories)."""
+    return list(dict.fromkeys(_detail_values(soup, label)))
+
+
+def _extract_body(soup: BeautifulSoup, page_url: str) -> str:
+    body = soup.find("div", class_=_BODY_WRAP)
+    if body is None:
+        old = soup.find("div", class_="blog_post_content_wrap")
+        if old is not None:
+            body = old.find("div", class_=re.compile(r"\bu-rich-text-blog\b")) or old
+    if body is None:
+        blocks = soup.find_all("div", class_="text-rich-text--article")
+        if not blocks:
+            return ""
+        return "\n".join(_absolutize(b, page_url) for b in blocks)
+    return _absolutize(body, page_url)
+
+
+def _absolutize(el, page_url: str) -> str:
+    for tag, attr in (("a", "href"), ("img", "src"), ("source", "src")):
+        for node in el.find_all(tag, attrs={attr: True}):
+            node[attr] = urljoin(page_url, node[attr])
+    for node in el.find_all(["script", "style", "svg"]):
+        node.decompose()
+    return str(el)
+
+
+def parse_post(html: str, slug: str, url: str) -> dict:
+    soup = BeautifulSoup(html, "lxml")
 
     title_el = soup.find("h1")
     title = title_el.get_text(strip=True) if title_el else slug
 
     date_str = _extract_detail(soup, "Date")
     pub_date = _parse_date(date_str)
-
-    categories = _extract_detail_list(soup, "Category")
-
-    body_div = soup.find("div", class_="blog_post_content_wrap")
-    if body_div:
-        rich = body_div.find("div", class_=re.compile(r"\bu-rich-text-blog\b"))
-        html_body = str(rich) if rich else str(body_div)
-    else:
-        html_body = ""
+    if pub_date is None:
+        meta = soup.find("meta", attrs={"property": "article:published_time"})
+        if meta and meta.get("content"):
+            try:
+                pub_date = datetime.fromisoformat(meta["content"])
+                if pub_date.tzinfo is None:
+                    pub_date = pub_date.replace(tzinfo=timezone.utc)
+            except ValueError:
+                pass
 
     return {
         "slug": slug,
@@ -99,43 +199,21 @@ def fetch_post(slug: str) -> dict | None:
         "title": title,
         "date_str": date_str or "",
         "pub_date": pub_date.isoformat() if pub_date else "",
-        "categories": categories,
-        "html_body": html_body,
+        "categories": _extract_detail_list(soup, "Category"),
+        "html_body": _extract_body(soup, url),
     }
 
 
-def _extract_detail(soup: BeautifulSoup, label: str) -> str:
-    """Pull the value text from a hero_blog_post_details_item with a given label."""
-    for item in soup.find_all(
-        "li", class_=re.compile(r"\bhero_blog_post_details_item\b")
-    ):
-        label_el = item.find(class_=re.compile(r"\bu-foreground-tertiary\b"))
-        if label_el and label_el.get_text(strip=True) == label:
-            # Value is the next sibling div / link text
-            value_els = item.find_all(class_=re.compile(r"\bu-text-style-body-3\b"))
-            texts = [
-                el.get_text(strip=True) for el in value_els if el.get_text(strip=True)
-            ]
-            if texts:
-                return texts[0]
-    return ""
-
-
-def _extract_detail_list(soup: BeautifulSoup, label: str) -> list[str]:
-    """Pull all value texts (e.g. multiple categories) from a details item."""
-    for item in soup.find_all(
-        "li", class_=re.compile(r"\bhero_blog_post_details_item\b")
-    ):
-        label_el = item.find(class_=re.compile(r"\bu-foreground-tertiary\b"))
-        if label_el and label_el.get_text(strip=True) == label:
-            texts = [
-                el.get_text(strip=True)
-                for el in item.find_all(
-                    ["a", "div"], class_=re.compile(r"\bu-text-style-body-3\b")
-                )
-            ]
-            return [t for t in texts if t]
-    return []
+def fetch_post(slug: str) -> dict | None:
+    """Fetch and parse a single article. Returns None on network failure."""
+    url = f"{BASE_URL}/{slug}"
+    try:
+        resp = get_session().get(url, timeout=30)
+        resp.raise_for_status()
+    except requests.RequestException as exc:
+        logger.error("Failed to fetch %s: %s", url, exc)
+        return None
+    return parse_post(resp.text, slug, url)
 
 
 _DATE_FORMATS = ["%B %d, %Y", "%b %d, %Y"]
@@ -153,19 +231,19 @@ def _parse_date(date_str: str) -> datetime | None:
     return None
 
 
-def scrape_all_pages(
-    max_pages: int = 20, delay: float = REQUEST_DELAY
-) -> list[tuple[str, str]]:
-    """Walk all listing pages and return unique (slug, title) pairs."""
-    all_slugs: dict[str, str] = {}
-    for page in range(1, max_pages + 1):
-        logger.info("Fetching listing page %d", page)
-        slugs = list_slugs(page)
-        if not slugs:
-            logger.info("No items on page %d, stopping.", page)
-            break
-        for slug, title in slugs:
-            all_slugs.setdefault(slug, title)
-        if page < max_pages:
+def fetch_posts(entries: list[dict], delay: float = REQUEST_DELAY) -> dict[str, dict]:
+    """Fetch full articles for listing entries; feed date wins (it has a time)."""
+    fetched: dict[str, dict] = {}
+    for i, entry in enumerate(entries):
+        slug = entry["slug"]
+        logger.info("Fetching post %d/%d: %s", i + 1, len(entries), slug)
+        post = fetch_post(slug)
+        if post:
+            if entry.get("pub_date"):
+                post["pub_date"] = entry["pub_date"]
+            if not post["title"] or post["title"] == slug:
+                post["title"] = entry.get("title") or post["title"]
+            fetched[slug] = post
+        if i < len(entries) - 1:
             time.sleep(delay)
-    return list(all_slugs.items())
+    return fetched

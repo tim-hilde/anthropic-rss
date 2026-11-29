@@ -1,6 +1,8 @@
 # claude-blog-rss
 
-Unofficial daily-updated RSS feed for [claude.com/blog](https://claude.com/blog).
+Unofficial daily-updated full-text RSS feed for [claude.com/resources/articles](https://claude.com/resources/articles) (formerly claude.com/blog).
+
+Claude publishes an [official feed](https://claude.com/resources/articles/rss.xml), but it only carries titles and links. This feed adds the full article text.
 
 ## Subscribe
 
@@ -14,7 +16,7 @@ The feed is updated daily at 06:00 UTC and contains the 20 most recent posts wit
 
 ## How it works
 
-A GitHub Actions cron job runs every day, scrapes `claude.com/blog` for new posts, and commits the updated `docs/rss.xml` and `data/posts.json` to this repo. GitHub Pages serves `docs/` as the site.
+A GitHub Actions cron job runs every day, reads the official feed for new articles, scrapes the full text of each, and commits the updated `docs/rss.xml` and `data/posts.json` to this repo. GitHub Pages serves `docs/` as the site.
 
 ## Setup (fork this repo)
 
@@ -38,8 +40,8 @@ A GitHub Actions cron job runs every day, scrapes `claude.com/blog` for new post
 ```bash
 uv sync --group dev
 uv run pytest
-uv run python -m src.main          # daily run (checks page 1-2)
-uv run python -m src.main --backfill   # fetch all historical posts
+uv run python -m src.main          # daily run (official feed, ~50 latest)
+uv run python -m src.main --backfill   # all articles from the sitemap
 ```
 
 ## Disclaimer

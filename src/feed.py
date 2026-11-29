@@ -7,10 +7,10 @@ from feedgen.feed import FeedGenerator
 
 FEED_TITLE = "Claude Blog (unofficial RSS)"
 FEED_DESCRIPTION = (
-    "Unofficial RSS feed for https://claude.com/blog. "
+    "Unofficial full-text RSS feed for https://claude.com/resources/articles. "
     "Daily-updated mirror. Content © Anthropic."
 )
-FEED_LINK = "https://claude.com/blog"
+FEED_LINK = "https://claude.com/resources/articles"
 FEED_LANGUAGE = "en"
 
 # Override via FEED_URL env var (set to your GitHub Pages URL once known)

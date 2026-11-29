@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Claude articles</title>
+    <link>https://claude.com/resources/articles</link>
+    <description>News, announcements, and stories about Claude from Anthropic.</description>
+    <language>en</language>
+    <lastBuildDate>Tue, 24 Nov 2026 19:27:45 GMT</lastBuildDate>
+    <atom:link href="https://claude.com/resources/articles/rss.xml" rel="self" type="application/rss+xml"/>
+    <item>
+      <title>Turn artifacts into Mac and Windows apps</title>
+      <link>https://claude.com/resources/articles/install-as-app</link>
+      <guid>https://claude.com/resources/articles/install-as-app</guid>
+      <pubDate>Tue, 24 Nov 2026 19:27:45 GMT</pubDate>
+    </item>
+    <item>
+      <title>MCP servers can now ship skills, run tasks, and more with Claude</title>
+      <link>https://claude.com/resources/articles/skills-over-mcp-tasks-and-more</link>
+      <guid>https://claude.com/resources/articles/skills-over-mcp-tasks-and-more</guid>
+      <pubDate>Tue, 24 Nov 2026 17:53:15 GMT</pubDate>
+    </item>
+    <item>
+      <title>Zero data retention with Enterprise Frontier Safeguards is now in beta</title>
+      <link>https://claude.com/resources/articles/zero-data-retention-with-enterprise-frontier-safeguards</link>
+      <guid>https://claude.com/resources/articles/zero-data-retention-with-enterprise-frontier-safeguards</guid>
+      <pubDate>Mon, 23 Nov 2026 18:02:38 GMT</pubDate>
+    </item>
+    <item>
+      <title>KPMG&apos;s Todd Lohr on AI when your data is also your clients&apos; data</title>
+      <link>https://claude.com/resources/articles/kpmg-todd-lohr-on-ai-when-your-data-is-also-your-clients-data</link>
+      <guid>https://claude.com/resources/articles/kpmg-todd-lohr-on-ai-when-your-data-is-also-your-clients-data</guid>
+      <pubDate>Mon, 23 Nov 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>The enterprise guide to securing coding agents</title>
+      <link>https://claude.com/resources/articles/enterprise-guide-to-securing-coding-agents</link>
+      <guid>https://claude.com/resources/articles/enterprise-guide-to-securing-coding-agents</guid>
+      <pubDate>Mon, 23 Nov 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Turn artifacts into Mac and Windows apps</title>
+      <link>https://claude.com/resources/articles/install-as-app</link>
+      <guid>https://claude.com/resources/articles/install-as-app</guid>
+      <pubDate>Tue, 24 Nov 2026 19:27:45 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
