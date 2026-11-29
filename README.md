@@ -1,12 +1,5 @@
 # claude-blog-rss
 
-> **Archived (November 2026).** This project is no longer needed: Claude now publishes an official RSS feed at
-> https://claude.com/resources/articles/rss.xml. Please subscribe to that instead.
->
-> Background: in October 2026 claude.com/blog moved to claude.com/resources/articles on a new site layout. That
-> silently broke this scraper (no new posts after 2026-10-05). Since an official feed exists now, the repo is
-> archived rather than fixed. The old feed URL below is no longer updated.
-
 Unofficial daily-updated RSS feed for [claude.com/blog](https://claude.com/blog).
 
 ## Subscribe
@@ -17,7 +10,7 @@ https://tim-hilde.github.io/anthropic-rss/rss.xml
 
 Add this URL to your feed reader (Feedly, NetNewsWire, Miniflux, …).
 
-The feed was updated daily at 06:00 UTC and contained the 20 most recent posts with full article text.
+The feed is updated daily at 06:00 UTC and contains the 20 most recent posts with full article text.
 
 ## How it works
 
