@@ -54,13 +54,14 @@ def test_slug_from_url(url, slug):
     assert slug_from_url(url) == slug
 
 
-def test_sitemap_keeps_only_articles():
+def test_sitemap_keeps_only_english_articles():
     xml = """<?xml version="1.0"?>
     <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
       <url><loc>https://claude.com/</loc></url>
       <url><loc>https://claude.com/resources/articles/a</loc></url>
       <url><loc>https://claude.com/resources/articles/b</loc></url>
       <url><loc>https://claude.com/resources/articles/a</loc></url>
+      <url><loc>https://claude.com/de/resources/articles/only-translated</loc></url>
     </urlset>"""
     assert parse_sitemap(xml) == ["a", "b"]
 

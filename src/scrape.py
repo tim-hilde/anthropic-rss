@@ -101,7 +101,8 @@ def parse_sitemap(xml_text: str) -> list[str]:
     root = ET.fromstring(xml_text)
     slugs: dict[str, None] = {}
     for loc in root.iter():
-        if loc.tag.endswith("loc") and loc.text and "/resources/articles/" in loc.text:
+        # English pages only; /de/resources/articles/... etc. are translations.
+        if loc.tag.endswith("loc") and loc.text and loc.text.strip().startswith(f"{BASE_URL}/"):
             if slug := slug_from_url(loc.text):
                 slugs.setdefault(slug)
     return list(slugs)
