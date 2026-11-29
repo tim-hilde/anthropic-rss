@@ -2,13 +2,18 @@
 <rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" version="2.0">
   <channel>
     <title>Claude Blog (unofficial RSS)</title>
-    <link>https://tim-hilde.github.io/anthropic-rss/rss.xml</link>
+    <link>https://claude.com/resources/articles</link>
     <description>Unofficial full-text RSS feed for https://claude.com/resources/articles. Daily-updated mirror. Content © Anthropic.</description>
     <atom:link href="https://tim-hilde.github.io/anthropic-rss/rss.xml" rel="self"/>
     <docs>http://www.rssboard.org/rss-specification</docs>
     <generator>python-feedgen</generator>
+    <image>
+      <url>https://claude.com/icon.png</url>
+      <title>Claude Blog (unofficial RSS)</title>
+      <link>https://claude.com/resources/articles</link>
+    </image>
     <language>en</language>
-    <lastBuildDate>Sun, 29 Nov 2026 07:19:10 +0000</lastBuildDate>
+    <lastBuildDate>Sun, 29 Nov 2026 07:21:02 +0000</lastBuildDate>
     <item>
       <title>Turn artifacts into Mac and Windows apps</title>
       <link>https://claude.com/resources/articles/install-as-app</link>
