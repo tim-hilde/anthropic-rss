@@ -66,3 +66,18 @@ def test_feed_empty_posts():
     root = ET.fromstring(xml_str)
     channel = root.find("channel")
     assert len(channel.findall("item")) == 0
+
+
+def test_channel_links_to_site_not_feed():
+    # Feed readers derive the feed icon from the channel <link>.
+    channel = ET.fromstring(render(_make_posts(1), feed_url="https://example.org/rss.xml")).find("channel")
+    assert channel.findtext("link") == "https://claude.com/resources/articles"
+    self_link = channel.find("{http://www.w3.org/2005/Atom}link")
+    assert self_link.get("rel") == "self"
+    assert self_link.get("href") == "https://example.org/rss.xml"
+
+
+def test_channel_has_icon_image():
+    channel = ET.fromstring(render(_make_posts(1))).find("channel")
+    assert channel.findtext("image/url") == "https://claude.com/icon.png"
+    assert channel.findtext("image/link") == channel.findtext("link")

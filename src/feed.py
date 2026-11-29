@@ -7,11 +7,12 @@ from feedgen.feed import FeedGenerator
 
 FEED_TITLE = "Claude Blog (unofficial RSS)"
 FEED_DESCRIPTION = (
-    "Unofficial RSS feed for https://claude.com/blog. "
+    "Unofficial full-text RSS feed for https://claude.com/resources/articles. "
     "Daily-updated mirror. Content © Anthropic."
 )
-FEED_LINK = "https://claude.com/blog"
+FEED_LINK = "https://claude.com/resources/articles"
 FEED_LANGUAGE = "en"
+FEED_ICON = "https://claude.com/icon.png"
 
 # Override via FEED_URL env var (set to your GitHub Pages URL once known)
 _DEFAULT_FEED_URL = "https://tim-hilde.github.io/anthropic-rss/rss.xml"
@@ -25,8 +26,12 @@ def render(posts: list[dict], feed_url: str | None = None) -> str:
     fg.id(feed_url)
     fg.title(FEED_TITLE)
     fg.description(FEED_DESCRIPTION)
-    fg.link(href=FEED_LINK, rel="alternate")
+    # RSS keeps only the last non-self link as <channel><link>, and readers
+    # take the feed icon from that site, so set the self link first.
     fg.link(href=feed_url, rel="self")
+    fg.link(href=FEED_LINK, rel="alternate")
+    fg.image(url=FEED_ICON, title=FEED_TITLE, link=FEED_LINK)
+    fg.icon(FEED_ICON)
     fg.language(FEED_LANGUAGE)
 
     # feedgen.add_entry() prepends, so iterate oldest-first to get newest-first output

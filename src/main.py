@@ -4,10 +4,9 @@ import argparse
 import json
 import logging
 import sys
-import time
 from pathlib import Path
 
-from .scrape import fetch_post, list_slugs, scrape_all_pages, REQUEST_DELAY
+from .scrape import ScrapeError, fetch_posts, list_all_articles, list_articles
 from .feed import render
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -15,8 +14,6 @@ logger = logging.getLogger(__name__)
 
 POSTS_PATH = Path(__file__).parent.parent / "data" / "posts.json"
 FEED_PATH = Path(__file__).parent.parent / "docs" / "rss.xml"
-
-DAILY_PAGES = 2
 
 
 def load_state() -> dict[str, dict]:
@@ -43,18 +40,6 @@ def save_feed(posts: dict[str, dict], feed_count: int = 20) -> None:
     logger.info("Feed written: %s (%d items)", FEED_PATH, len(feed_posts))
 
 
-def fetch_new_posts(new_slugs: list[tuple[str, str]], delay: float = REQUEST_DELAY) -> dict[str, dict]:
-    fetched: dict[str, dict] = {}
-    for i, (slug, _title) in enumerate(new_slugs):
-        logger.info("Fetching post %d/%d: %s", i + 1, len(new_slugs), slug)
-        post = fetch_post(slug)
-        if post:
-            fetched[slug] = post
-        if i < len(new_slugs) - 1:
-            time.sleep(delay)
-    return fetched
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="Update claude.com/blog RSS feed")
     parser.add_argument("--backfill", action="store_true", help="Fetch all listing pages (initial run)")
@@ -64,20 +49,24 @@ def main() -> None:
     posts = load_state()
     logger.info("Loaded %d known posts", len(posts))
 
-    if args.backfill:
-        listing = scrape_all_pages()
-    else:
-        listing: list[tuple[str, str]] = []
-        for page in range(1, DAILY_PAGES + 1):
-            listing.extend(list_slugs(page))
-            if page < DAILY_PAGES:
-                time.sleep(REQUEST_DELAY)
+    try:
+        listing = list_all_articles() if args.backfill else list_articles()
+    except ScrapeError as exc:
+        logger.error("%s", exc)
+        sys.exit(1)
 
-    new_slugs = [(slug, title) for slug, title in listing if slug not in posts]
-    logger.info("New posts to fetch: %d", len(new_slugs))
+    new_entries = [e for e in listing if e["slug"] not in posts]
+    logger.info("Listed %d articles, %d new", len(listing), len(new_entries))
 
-    if new_slugs:
-        fetched = fetch_new_posts(new_slugs)
+    if new_entries:
+        fetched = fetch_posts(new_entries)
+        empty = [slug for slug, p in fetched.items() if not p["html_body"]]
+        for slug in empty:
+            logger.warning("No article body found for %s", slug)
+        if fetched and len(empty) == len(fetched):
+            # Every page parsed without a body: the markup changed again.
+            logger.error("No article body found on any new page; page layout probably changed.")
+            sys.exit(1)
         posts.update(fetched)
         save_state(posts)
         logger.info("State saved: %d total posts", len(posts))
