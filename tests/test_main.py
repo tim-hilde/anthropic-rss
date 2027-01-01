@@ -56,3 +56,19 @@ def test_new_posts_are_saved(isolated, monkeypatch):
     main_mod.main()
     assert (isolated / "posts.json").exists()
     assert "https://x/a" in (isolated / "rss.xml").read_text()
+
+
+def test_one_site_without_bodies_exits_nonzero(isolated, monkeypatch):
+    monkeypatch.setattr(main_mod, "list_articles", lambda: [{"slug": "a"}, {"slug": "b"}])
+    monkeypatch.setattr(
+        main_mod,
+        "fetch_posts",
+        lambda entries: {
+            "a": {"slug": "a", "url": "https://claude.com/a", "title": "A", "html_body": "<p>x</p>"},
+            "b": {"slug": "b", "url": "https://claude.dev/b", "title": "B", "html_body": ""},
+        },
+    )
+    with pytest.raises(SystemExit) as exc:
+        main_mod.main()
+    assert exc.value.code == 1
+    assert not (isolated / "posts.json").exists()

@@ -1,8 +1,8 @@
 # claude-blog-rss
 
-Unofficial daily-updated full-text RSS feed for [claude.com/resources/articles](https://claude.com/resources/articles) (formerly claude.com/blog).
+Unofficial daily-updated full-text RSS feed for [claude.com/resources/articles](https://claude.com/resources/articles) (formerly claude.com/blog) and [claude.dev](https://claude.dev/).
 
-Claude publishes an [official feed](https://claude.com/resources/articles/rss.xml), but it only carries titles and links. This feed adds the full article text.
+Both sites publish an official feed ([claude.com](https://claude.com/resources/articles/rss.xml), [claude.dev](https://claude.dev/rss.xml)), but these don't carry the article text. This feed merges them and adds the full text. Articles published on both sites appear once.
 
 ## Subscribe
 
@@ -12,11 +12,11 @@ https://tim-hilde.github.io/anthropic-rss/rss.xml
 
 Add this URL to your feed reader (Feedly, NetNewsWire, Miniflux, …).
 
-The feed is updated daily at 06:00 UTC and contains the 20 most recent posts with full article text.
+The feed is updated daily at 06:00 UTC and contains the 40 most recent posts with full article text.
 
 ## How it works
 
-A GitHub Actions cron job runs every day, reads the official feed for new articles, scrapes the full text of each, and commits the updated `docs/rss.xml` and `data/posts.json` to this repo. GitHub Pages serves `docs/` as the site.
+A GitHub Actions cron job runs every day, reads the official feeds for new articles, scrapes the full text of each, and commits the updated `docs/rss.xml` and `data/posts.json` to this repo. GitHub Pages serves `docs/` as the site.
 
 ## Setup (fork this repo)
 
@@ -40,8 +40,8 @@ A GitHub Actions cron job runs every day, reads the official feed for new articl
 ```bash
 uv sync --group dev
 uv run pytest
-uv run python -m src.main          # daily run (official feed, ~50 latest)
-uv run python -m src.main --backfill   # all articles from the sitemap
+uv run python -m src.main          # daily run (official feeds)
+uv run python -m src.main --backfill   # additionally all articles from the claude.com sitemap
 ```
 
 ## Disclaimer

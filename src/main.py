@@ -5,6 +5,7 @@ import json
 import logging
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .scrape import ScrapeError, fetch_posts, list_all_articles, list_articles
 from .feed import render
@@ -14,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 POSTS_PATH = Path(__file__).parent.parent / "data" / "posts.json"
 FEED_PATH = Path(__file__).parent.parent / "docs" / "rss.xml"
+DEFAULT_FEED_COUNT = 40
 
 
 def load_state() -> dict[str, dict]:
@@ -30,7 +32,7 @@ def save_state(posts: dict[str, dict]) -> None:
         f.write("\n")
 
 
-def save_feed(posts: dict[str, dict], feed_count: int = 20) -> None:
+def save_feed(posts: dict[str, dict], feed_count: int = DEFAULT_FEED_COUNT) -> None:
     FEED_PATH.parent.mkdir(parents=True, exist_ok=True)
     post_list = list(posts.values())
     feed_posts = sorted(post_list, key=lambda p: p.get("pub_date") or "", reverse=True)[:feed_count]
@@ -41,9 +43,9 @@ def save_feed(posts: dict[str, dict], feed_count: int = 20) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Update claude.com/blog RSS feed")
+    parser = argparse.ArgumentParser(description="Update the claude.com and claude.dev RSS feed")
     parser.add_argument("--backfill", action="store_true", help="Fetch all listing pages (initial run)")
-    parser.add_argument("--feed-count", type=int, default=20, help="Number of items in the feed (default: 20)")
+    parser.add_argument("--feed-count", type=int, default=DEFAULT_FEED_COUNT, help="Number of items in the feed (default: %(default)s)")
     args = parser.parse_args()
 
     posts = load_state()
@@ -63,9 +65,15 @@ def main() -> None:
         empty = [slug for slug, p in fetched.items() if not p["html_body"]]
         for slug in empty:
             logger.warning("No article body found for %s", slug)
-        if fetched and len(empty) == len(fetched):
-            # Every page parsed without a body: the markup changed again.
-            logger.error("No article body found on any new page; page layout probably changed.")
+        # Checked per site, so one site's articles can't mask a break on the other.
+        sites = {urlsplit(p["url"]).netloc for p in fetched.values()}
+        ok_sites = {urlsplit(p["url"]).netloc for p in fetched.values() if p["html_body"]}
+        if broken := sites - ok_sites:
+            # Every new page of a site parsed without a body: the markup changed.
+            logger.error(
+                "No article body found on any new page of %s; page layout probably changed.",
+                ", ".join(sorted(broken)),
+            )
             sys.exit(1)
         posts.update(fetched)
         save_state(posts)

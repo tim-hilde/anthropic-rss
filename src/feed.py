@@ -7,7 +7,8 @@ from feedgen.feed import FeedGenerator
 
 FEED_TITLE = "Claude Blog (unofficial RSS)"
 FEED_DESCRIPTION = (
-    "Unofficial full-text RSS feed for https://claude.com/resources/articles. "
+    "Unofficial full-text RSS feed for https://claude.com/resources/articles "
+    "and https://claude.dev. "
     "Daily-updated mirror. Content © Anthropic."
 )
 FEED_LINK = "https://claude.com/resources/articles"
