@@ -3,14 +3,17 @@
 from pathlib import Path
 
 import pytest
+import requests
 from bs4 import BeautifulSoup
 
+from src import scrape
 from src.scrape import (
     _extract_detail,
     _extract_detail_list,
     _parse_date,
     parse_articles_feed,
     parse_post,
+    list_articles,
     parse_sitemap,
     slug_from_url,
 )
@@ -47,6 +50,7 @@ def test_feed_without_items_is_empty():
     ("https://claude.com/resources/articles/introducing-claude-ship", "introducing-claude-ship"),
     ("https://claude.com/resources/articles/introducing-claude-ship/", "introducing-claude-ship"),
     ("https://claude.com/blog/claude-code-mods", "claude-code-mods"),
+    ("https://claude.dev/blog/unhobbling-agent-harnesses/", "unhobbling-agent-harnesses"),
     ("https://claude.com/resources/articles/rss.xml", None),
     ("https://claude.com/resources/articles", None),
 ])
@@ -115,6 +119,83 @@ def test_article_date_falls_back_to_meta():
     post = parse_post(html, "t", "https://claude.com/resources/articles/t")
     assert post["pub_date"] == "2026-11-23T00:00:00+00:00"
     assert post["html_body"] == ""
+
+
+# ── claude.dev ────────────────────────────────────────────────────────────────
+
+def _feed(*urls: str) -> str:
+    items = "".join(f"<item><title>T</title><link>{u}</link></item>" for u in urls)
+    return f"<rss><channel>{items}</channel></rss>"
+
+
+def _serve(monkeypatch, pages: dict[str, str]) -> None:
+    class Response:
+        def __init__(self, text):
+            self.text = text
+
+        def raise_for_status(self):
+            pass
+
+    class Session:
+        def get(self, url, timeout):
+            return Response(pages[url])
+
+    monkeypatch.setattr(scrape, "get_session", Session)
+
+
+def test_listing_merges_both_sites_deduped(monkeypatch):
+    _serve(monkeypatch, {
+        scrape.ARTICLES_FEED_URL: _feed(f"{scrape.BASE_URL}/a", f"{scrape.BASE_URL}/both"),
+        scrape.DEV_FEED_URL: _feed("https://claude.dev/blog/both/", "https://claude.dev/blog/b/"),
+    })
+    assert [e["url"] for e in list_articles()] == [
+        f"{scrape.BASE_URL}/a", f"{scrape.BASE_URL}/both", "https://claude.dev/blog/b/",
+    ]
+
+
+def test_listing_fails_if_one_feed_is_empty(monkeypatch):
+    _serve(monkeypatch, {
+        scrape.ARTICLES_FEED_URL: _feed(f"{scrape.BASE_URL}/a"), scrape.DEV_FEED_URL: _feed(),
+    })
+    with pytest.raises(scrape.ScrapeError, match="claude.dev"):
+        list_articles()
+
+
+def test_dev_article():
+    url = "https://claude.dev/blog/x/"
+    post = parse_post(fixture("dev_article_example.html"), "x", url)
+    assert post["title"] == "Example article"
+    assert post["pub_date"] == "2026-12-08T00:00:00+00:00"
+    assert post["categories"] == ["Playbooks"]
+
+    body = BeautifulSoup(post["html_body"], "lxml")
+    text = body.get_text()
+    assert "Intro text." in text and "claude update" in text
+    assert "FIG 1 Caption." in text
+    assert "Scores rise with effort." in text  # SVG replaced by its description
+    for noise in ("SHARE", "Copy", "Pause", "Play video", "CODE"):
+        assert noise not in text
+    assert not body.find(["button", "svg"])
+    # animation box becomes a still image linking to the video
+    assert body.select_one("a[href='https://claude.dev/media/a.mp4'] > img")["src"] == "https://claude.dev/media/a.png"
+    video = body.find("video")
+    assert video["src"] == "https://claude.dev/media/b.mp4"
+    assert video["poster"] == "https://claude.dev/media/b.jpg"
+
+
+def test_article_without_charset_header_is_decoded_as_utf8(monkeypatch):
+    resp = requests.Response()
+    resp.status_code = 200
+    resp.headers["Content-Type"] = "text/html"
+    resp.encoding = "ISO-8859-1"  # what requests infers for text/html
+    resp._content = "<h1>Claude’s way</h1>".encode()
+
+    class Session:
+        def get(self, url, timeout):
+            return resp
+
+    monkeypatch.setattr(scrape, "get_session", Session)
+    assert scrape.fetch_post("x", "https://claude.dev/blog/x/")["title"] == "Claude’s way"
 
 
 # ── article page, old Webflow markup (claude.com/blog) ────────────────────────
